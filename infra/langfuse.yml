@@ -1,0 +1,74 @@
+x-lf-env: &lf-env
+  DATABASE_URL: postgresql://lf:${PG_PASSWORD}@lf-db:5432/lf
+  SALT: ${LF_SALT}
+  ENCRYPTION_KEY: ${LF_ENCRYPT}
+  NEXTAUTH_URL: http://localhost:3002
+  NEXTAUTH_SECRET: ${LF_AUTH}
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: lf
+  CLICKHOUSE_PASSWORD: ${PG_PASSWORD}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: lf-redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${PG_PASSWORD}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: returnguard
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${S3_PASSWORD}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: returnguard
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${S3_PASSWORD}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  TELEMETRY_ENABLED: "false"
+services:
+  lf-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: lf, POSTGRES_USER: lf, POSTGRES_PASSWORD: "${PG_PASSWORD}"}
+    volumes: ["lf-data:/var/lib/postgresql/data"]
+  lf-redis:
+    image: redis:7-alpine
+    command: ["redis-server","--requirepass","${PG_PASSWORD}","--maxmemory-policy","noeviction"]
+    volumes: ["lf-cache:/data"]
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment: {CLICKHOUSE_USER: lf, CLICKHOUSE_PASSWORD: "${PG_PASSWORD}", CLICKHOUSE_DB: default}
+    volumes: ["lf-ch:/var/lib/clickhouse"]
+    ulimits: {nofile: {soft: 262144, hard: 262144}}
+  langfuse:
+    image: langfuse/langfuse:3
+    restart: on-failure
+    ports: ["127.0.0.1:3002:3000"]
+    depends_on: [lf-db,lf-redis,clickhouse,buckets]
+    environment:
+      <<: *lf-env
+      LANGFUSE_INIT_ORG_ID: returnguard
+      LANGFUSE_INIT_ORG_NAME: ReturnGuard
+      LANGFUSE_INIT_PROJECT_ID: rg
+      LANGFUSE_INIT_PROJECT_NAME: Returns
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-${LF_PUBLIC}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-${LF_SECRET}
+      LANGFUSE_INIT_USER_EMAIL: admin@returnguard.test
+      LANGFUSE_INIT_USER_NAME: Admin
+      LANGFUSE_INIT_USER_PASSWORD: ${DEMO_PASSWORD}
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3
+    restart: on-failure
+    depends_on: [langfuse]
+    environment: *lf-env
+  worker:
+    environment:
+      LANGFUSE_URL: http://langfuse:3000
+  api:
+    environment:
+      LANGFUSE_URL: http://langfuse:3000
+volumes:
+  lf-data: {}
+  lf-cache: {}
+  lf-ch: {}

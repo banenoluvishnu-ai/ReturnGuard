@@ -1,0 +1,6 @@
+-r requirements.txt
+langgraph-checkpoint-postgres>=3,<4
+psycopg[binary,pool]>=3.2,<4
+arq>=0.26,<1
+boto3>=1.37,<2
+mcp>=1.17,<2

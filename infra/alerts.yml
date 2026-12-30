@@ -1,0 +1,12 @@
+groups:
+  - name: returnguard
+    rules:
+      - alert: ReturnWorkerUnavailable
+        expr: up{job="worker"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "Return processor is unreachable"}
+      - alert: ReviewFailures
+        expr: sum(increase(rg_outcomes_total{status="failed"}[10m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "Review processing stopped. Inspect admin queue."}
